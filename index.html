@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>上传文件到 Hugging Face Dataset</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #f5f7fb;
+      color: #1e293b;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 620px;
+      background: #fff;
+      border-radius: 16px;
+      padding: 32px 28px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+      border: 1px solid #e2e8f0;
+    }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    .sub { color: #64748b; font-size: 13px; margin-bottom: 28px; line-height: 1.6; }
+    .sub a { color: #3b82f6; text-decoration: none; }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #334155;
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+      transition: border 0.15s;
+    }
+    input[type="text"]:focus, input[type="password"]:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
+    }
+    .field { margin-bottom: 18px; }
+    .hint { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+    input[type="file"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+      background: #f8fafc;
+      cursor: pointer;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+      margin-top: 8px;
+    }
+    button:hover:not(:disabled) { background: #2563eb; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    #status {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.6;
+      display: none;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #status.info    { display: block; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    #status.success { display: block; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    #status.error   { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .file-list { margin-top: 10px; font-size: 12px; color: #475569; line-height: 1.8; }
+    .file-list span { display: inline-block; background: #f1f5f9; padding: 1px 8px; border-radius: 4px; margin: 2px 4px 2px 0; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>📤 上传文件到 Hugging Face Dataset</h1>
+  <p class="sub">
+    填入你的 <strong>Write Token</strong> 和 <strong>数据集仓库名</strong>，
+    选择文件即可上传。Token 可以在
+    <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">
+      huggingface.co/settings/tokens ↗
+    </a>
+    创建，需要 <strong>Write</strong> 权限。
+  </p>
+
+  <div class="field">
+    <label for="token">Hugging Face Token（Write 权限）</label>
+    <input type="password" id="token" placeholder="hf_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+    <div class="hint">仅在当前页面内存中使用，不会保存到任何地方。</div>
+  </div>
+
+  <div class="field">
+    <label for="repo">数据集仓库</label>
+    <input type="text" id="repo" placeholder="例如：your-username/my-dataset" autocomplete="off" />
+    <div class="hint">格式：<code>用户名/数据集名</code>，例如 <code>zhangsan/my-data</code>。</div>
+  </div>
+
+  <div class="field">
+    <label for="files">选择文件</label>
+    <input type="file" id="files" multiple />
+    <div class="file-list" id="fileList"></div>
+  </div>
+
+  <button id="uploadBtn" disabled>上传到 Dataset</button>
+  <div id="status"></div>
+</div>
+
+<script type="module">
+  // 使用 Hugging Face 官方浏览器端库，通过 CDN 加载
+  import { uploadFiles } from "https://cdn.jsdelivr.net/npm/@huggingface/hub@0.20.0/+esm";
+
+  const tokenInput = document.getElementById("token");
+  const repoInput  = document.getElementById("repo");
+  const fileInput  = document.getElementById("files");
+  const uploadBtn  = document.getElementById("uploadBtn");
+  const statusDiv  = document.getElementById("status");
+  const fileListDiv = document.getElementById("fileList");
+
+  // 当 token、repo 有值且选了文件时，才启用按钮
+  function checkReady() {
+    uploadBtn.disabled = !(
+      tokenInput.value.trim() &&
+      repoInput.value.trim() &&
+      fileInput.files.length > 0
+    );
+  }
+
+  tokenInput.addEventListener("input", checkReady);
+  repoInput.addEventListener("input", checkReady);
+
+  fileInput.addEventListener("change", () => {
+    fileListDiv.innerHTML = "";
+    if (fileInput.files.length === 0) {
+      checkReady();
+      return;
+    }
+    for (const f of fileInput.files) {
+      const span = document.createElement("span");
+      span.textContent = `${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+      fileListDiv.appendChild(span);
+    }
+    checkReady();
+  });
+
+  function setStatus(type, msg) {
+    statusDiv.className = type;
+    statusDiv.textContent = msg;
+  }
+
+  uploadBtn.addEventListener("click", async () => {
+    const accessToken = tokenInput.value.trim();
+    const repo        = repoInput.value.trim();
+    const files       = Array.from(fileInput.files);
+
+    if (!accessToken || !repo || files.length === 0) {
+      setStatus("error", "请填写 Token、数据集仓库，并选择至少一个文件。");
+      return;
+    }
+
+    uploadBtn.disabled = true;
+    setStatus("info", `正在上传 ${files.length} 个文件…`);
+
+    try {
+      // uploadFiles 接受 File 对象数组
+      // 第三个参数指定 repoType 为 "dataset"
+      const result = await uploadFiles({
+        repo: { type: "dataset", name: repo },
+        files: files.map((file) => ({ path: file.name, content: file })),
+        accessToken,
+        commitTitle: `Upload ${files.length} file(s) via Web UI`,
+      });
+
+      const commitUrl = result?.commitUrl || "";
+      let successMsg = `✅ 上传成功！共 ${files.length} 个文件。`;
+      if (commitUrl) successMsg += `\n提交记录：${commitUrl}`;
+      setStatus("success", successMsg);
+
+      // 上传成功后清空文件选择
+      fileInput.value = "";
+      fileListDiv.innerHTML = "";
+      checkReady();
+
+    } catch (err) {
+      console.error(err);
+      const msg = err?.message || String(err);
+      setStatus("error", `❌ 上传失败：\n${msg}\n\n常见原因：\n• Token 没有 Write 权限\n• 数据集仓库名写错或不存在\n• 浏览器网络无法访问 huggingface.co`);
+      uploadBtn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
